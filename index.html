@@ -1,0 +1,370 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Мой Календарь</title>
+  <meta name="theme-color" content="#4f46e5" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📅</text></svg>" />
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, Segoe UI, Roboto, sans-serif;
+      background: #f3f4f6;
+      color: #1f2937;
+      min-height: 100vh;
+      padding: 16px;
+    }
+    .app {
+      max-width: 480px;
+      margin: 0 auto;
+      background: #fff;
+      border-radius: 16px;
+      box-shadow: 0 4px 20px rgba(0,0,0,.08);
+      overflow: hidden;
+    }
+    header {
+      background: linear-gradient(135deg, #4f46e5, #7c3aed);
+      color: #fff;
+      padding: 20px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    header h1 { font-size: 1.2rem; font-weight: 600; }
+    .nav-btn {
+      background: rgba(255,255,255,.2);
+      border: none;
+      color: #fff;
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      font-size: 1.2rem;
+      cursor: pointer;
+    }
+    .nav-btn:hover { background: rgba(255,255,255,.3); }
+
+    .schedule-bar {
+      display: flex;
+      gap: 8px;
+      padding: 12px 20px;
+      background: #f9fafb;
+      border-bottom: 1px solid #e5e7eb;
+      flex-wrap: wrap;
+    }
+    .schedule-bar select, .schedule-bar button {
+      padding: 6px 12px;
+      border: 1px solid #d1d5db;
+      border-radius: 8px;
+      background: #fff;
+      font-size: .9rem;
+      cursor: pointer;
+    }
+    .schedule-bar button {
+      background: #4f46e5;
+      color: #fff;
+      border-color: #4f46e5;
+    }
+
+    .weekdays, .days {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      gap: 4px;
+      padding: 12px;
+    }
+    .weekdays div {
+      text-align: center;
+      font-size: .75rem;
+      font-weight: 600;
+      color: #6b7280;
+      padding: 4px 0;
+    }
+    .day {
+      aspect-ratio: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 10px;
+      font-size: .95rem;
+      cursor: pointer;
+      position: relative;
+      transition: transform .1s;
+      background: #f9fafb;
+    }
+    .day:hover { transform: scale(1.05); }
+    .day.empty { background: transparent; cursor: default; }
+    .day.weekend { background: #fee2e2; color: #991b1b; }
+    .day.work { background: #dbeafe; color: #1e40af; }
+    .day.today {
+      outline: 2px solid #4f46e5;
+      outline-offset: -2px;
+      font-weight: 700;
+    }
+    .day.has-note::after {
+      content: '';
+      position: absolute;
+      bottom: 4px;
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: #f59e0b;
+    }
+
+    /* Модалка */
+    .modal {
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,.5);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 100;
+    }
+    .modal.active { display: flex; }
+    .modal-content {
+      background: #fff;
+      border-radius: 16px;
+      padding: 24px;
+      width: 100%;
+      max-width: 400px;
+    }
+    .modal-content h2 { margin-bottom: 12px; font-size: 1.1rem; }
+    .modal-content textarea {
+      width: 100%;
+      min-height: 120px;
+      padding: 12px;
+      border: 1px solid #d1d5db;
+      border-radius: 8px;
+      font-family: inherit;
+      font-size: .95rem;
+      resize: vertical;
+    }
+    .modal-actions {
+      display: flex;
+      gap: 8px;
+      margin-top: 12px;
+      justify-content: flex-end;
+    }
+    .modal-actions button {
+      padding: 8px 16px;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: .9rem;
+    }
+    .btn-save { background: #4f46e5; color: #fff; }
+    .btn-delete { background: #ef4444; color: #fff; }
+    .btn-cancel { background: #e5e7eb; }
+
+    .legend {
+      display: flex;
+      gap: 12px;
+      padding: 12px 20px;
+      font-size: .8rem;
+      color: #6b7280;
+      flex-wrap: wrap;
+      border-top: 1px solid #e5e7eb;
+    }
+    .legend span {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .dot {
+      width: 12px;
+      height: 12px;
+      border-radius: 3px;
+      display: inline-block;
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <button class="nav-btn" id="prev">‹</button>
+      <h1 id="monthTitle">Месяц</h1>
+      <button class="nav-btn" id="next">›</button>
+    </header>
+
+    <div class="schedule-bar">
+      <select id="schedule">
+        <option value="5/2">График 5/2</option>
+        <option value="2/2">График 2/2</option>
+        <option value="off">Без графика</option>
+      </select>
+      <button id="todayBtn">Сегодня</button>
+    </div>
+
+    <div class="weekdays">
+      <div>Пн</div><div>Вт</div><div>Ср</div><div>Чт</div><div>Пт</div><div>Сб</div><div>Вс</div>
+    </div>
+    <div class="days" id="days"></div>
+
+    <div class="legend">
+      <span><span class="dot" style="background:#dbeafe"></span>Рабочий</span>
+      <span><span class="dot" style="background:#fee2e2"></span>Выходной</span>
+      <span><span class="dot" style="background:#f59e0b;border-radius:50%"></span>Заметка</span>
+    </div>
+  </div>
+
+  <!-- Модалка заметки -->
+  <div class="modal" id="modal">
+    <div class="modal-content">
+      <h2 id="modalDate">Дата</h2>
+      <textarea id="noteText" placeholder="Введите заметку..."></textarea>
+      <div class="modal-actions">
+        <button class="btn-delete" id="deleteBtn">Удалить</button>
+        <button class="btn-cancel" id="cancelBtn">Отмена</button>
+        <button class="btn-save" id="saveBtn">Сохранить</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const MONTHS = ['Январь','Февраль','Март','Апрель','Май','Июнь',
+                    'Июль','Август','Сентябрь','Октябрь','Ноябрь','Декабрь'];
+
+    let current = new Date();
+    current.setDate(1);
+
+    // Эпоха для графика 2/2 — первый рабочий день
+    const EPOCH = new Date(2024, 0, 1); // 01.01.2024 — рабочий
+
+    const $days = document.getElementById('days');
+    const $title = document.getElementById('monthTitle');
+    const $schedule = document.getElementById('schedule');
+    const $modal = document.getElementById('modal');
+    const $modalDate = document.getElementById('modalDate');
+    const $noteText = document.getElementById('noteText');
+
+    let selectedDateKey = null;
+
+    // ----- Хранилище -----
+    const getNotes = () => JSON.parse(localStorage.getItem('cal_notes') || '{}');
+    const saveNotes = (n) => localStorage.setItem('cal_notes', JSON.stringify(n));
+    const getSchedule = () => localStorage.getItem('cal_schedule') || '5/2';
+
+    // ----- Определение рабочего дня -----
+    function isWorkDay(date) {
+      const mode = getSchedule();
+      if (mode === 'off') return null;
+      if (mode === '5/2') {
+        const d = date.getDay(); // 0=вс
+        return d !== 0 && d !== 6;
+      }
+      if (mode === '2/2') {
+        const diff = Math.floor((date - EPOCH) / 86400000);
+        const pos = ((diff % 4) + 4) % 4;
+        return pos < 2; // 0,1 — рабочие; 2,3 — выходные
+      }
+      return null;
+    }
+
+    function dateKey(d) {
+      return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
+    }
+
+    // ----- Рендер -----
+    function render() {
+      $title.textContent = `${MONTHS[current.getMonth()]} ${current.getFullYear()}`;
+      $days.innerHTML = '';
+
+      const firstDay = new Date(current.getFullYear(), current.getMonth(), 1);
+      // Пн=0 ... Вс=6
+      let startOffset = (firstDay.getDay() + 6) % 7;
+      const daysInMonth = new Date(current.getFullYear(), current.getMonth()+1, 0).getDate();
+
+      const today = new Date();
+      const todayKey = dateKey(today);
+      const notes = getNotes();
+
+      for (let i = 0; i < startOffset; i++) {
+        const el = document.createElement('div');
+        el.className = 'day empty';
+        $days.appendChild(el);
+      }
+
+      for (let d = 1; d <= daysInMonth; d++) {
+        const date = new Date(current.getFullYear(), current.getMonth(), d);
+        const key = dateKey(date);
+        const el = document.createElement('div');
+        el.className = 'day';
+        el.textContent = d;
+
+        const work = isWorkDay(date);
+        if (work === true) el.classList.add('work');
+        else if (work === false) el.classList.add('weekend');
+
+        if (key === todayKey) el.classList.add('today');
+        if (notes[key]) el.classList.add('has-note');
+
+        el.addEventListener('click', () => openNote(key, date));
+        $days.appendChild(el);
+      }
+    }
+
+    // ----- Модалка -----
+    function openNote(key, date) {
+      selectedDateKey = key;
+      const opts = { day: 'numeric', month: 'long', year: 'numeric', weekday: 'long' };
+      $modalDate.textContent = date.toLocaleDateString('ru-RU', opts);
+      $noteText.value = getNotes()[key] || '';
+      $modal.classList.add('active');
+      $noteText.focus();
+    }
+
+    function closeModal() {
+      $modal.classList.remove('active');
+      selectedDateKey = null;
+    }
+
+    document.getElementById('saveBtn').onclick = () => {
+      const notes = getNotes();
+      const text = $noteText.value.trim();
+      if (text) notes[selectedDateKey] = text;
+      else delete notes[selectedDateKey];
+      saveNotes(notes);
+      closeModal();
+      render();
+    };
+
+    document.getElementById('deleteBtn').onclick = () => {
+      const notes = getNotes();
+      delete notes[selectedDateKey];
+      saveNotes(notes);
+      closeModal();
+      render();
+    };
+
+    document.getElementById('cancelBtn').onclick = closeModal;
+    $modal.addEventListener('click', (e) => { if (e.target === $modal) closeModal(); });
+
+    // ----- Навигация -----
+    document.getElementById('prev').onclick = () => {
+      current.setMonth(current.getMonth() - 1); render();
+    };
+    document.getElementById('next').onclick = () => {
+      current.setMonth(current.getMonth() + 1); render();
+    };
+    document.getElementById('todayBtn').onclick = () => {
+      current = new Date(); current.setDate(1); render();
+    };
+
+    // ----- График -----
+    $schedule.value = getSchedule();
+    $schedule.onchange = () => {
+      localStorage.setItem('cal_schedule', $schedule.value);
+      render();
+    };
+
+    render();
+
+    // ----- Service Worker -----
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('sw.js').catch(console.error);
+    }
+  </script>
+</body>
+</html>
